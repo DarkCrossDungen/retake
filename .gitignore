@@ -1,0 +1,34 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.class
+venv/
+env/
+.env
+.venv
+
+# Data & Outputs
+*.xlsx
+*.csv
+output/
+backend/output/
+backend/photo_uploads/
+
+# IDEs & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Node.js (assuming frontend folder)
+node_modules/
+dist/
+npm-debug.log
+
+# Build artifacts
+build/
+*.exe
+frontend/src-tauri/binaries/
+
+# Test cache
+.pytest_cache/

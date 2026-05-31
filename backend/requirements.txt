@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+openpyxl
+pillow
+requests
+python-multipart
+pandas
+aiohttp

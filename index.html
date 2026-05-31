@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SheetAgent - Premium AI Spreadsheet Workspace</title>
+  
+  <!-- Premium Fonts & Icons -->
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  
+  <!-- React & Babel CDNs -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    :root {
+      /* Premium Warm White Color Palette (Notion meets Linear) */
+      --bg-primary: hsl(40, 15%, 98%);     /* Warm Ivory background */
+      --bg-secondary: hsl(40, 10%, 94%);   /* Slightly deeper warm grey */
+      --bg-card: hsl(0, 0%, 100%);         /* Soft pure white for panels */
+      --text-primary: hsl(20, 10%, 12%);   /* Intense ink charcoal */
+      --text-secondary: hsl(20, 6%, 45%);  /* Mid-tone soft ink */
+      --text-muted: hsl(20, 5%, 65%);      /* Highly muted elegant grey */
+      
+      /* Accents */
+      --accent: hsl(24, 85%, 50%);         /* Warm Terracotta / Clay orange */
+      --accent-hover: hsl(24, 85%, 45%);
+      --accent-light: hsl(24, 85%, 96%);
+      
+      /* Semantic Status Colors */
+      --success: hsl(142, 60%, 42%);       /* Forest emerald */
+      --success-light: hsl(142, 60%, 96%);
+      --warning: hsl(38, 90%, 50%);        /* Warm amber */
+      --warning-light: hsl(38, 90%, 96%);
+      --danger: hsl(350, 75%, 55%);        /* Deep crimson */
+      --danger-light: hsl(350, 75%, 96%);
+      
+      /* Borders & Shadows */
+      --border: hsl(40, 8%, 89%);          /* Subtle warm outline */
+      --border-focus: hsl(24, 85%, 82%);   /* Terracotta halo */
+      --border-hover: hsl(40, 8%, 80%);
+      --shadow-sm: 0 1px 2px rgba(26, 26, 24, 0.02);
+      --shadow-md: 0 4px 20px rgba(26, 26, 24, 0.04);
+      --shadow-lg: 0 12px 30px rgba(26, 26, 24, 0.08);
+
+      /* Border Radii */
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+      --radius-xl: 24px;
+
+      /* Typography */
+      --font-sans: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      --font-display: 'Outfit', sans-serif;
+      --font-mono: 'Fira Code', monospace;
+      
+      --grid-line: hsl(40, 8%, 91%);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Scrollbar styling */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: var(--radius-sm);
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--text-muted);
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes pulseGlowing {
+      0% { box-shadow: 0 0 0 0 rgba(214, 88, 30, 0.2); }
+      70% { box-shadow: 0 0 0 8px rgba(214, 88, 30, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(214, 88, 30, 0); }
+    }
+
+    .animate-fade-in {
+      animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .glow-active {
+      animation: pulseGlowing 2s infinite;
+    }
+  </style>
+</head>
+<body>
+  
+  <div id="root"></div>
+
+  <!-- Interactive Offline Application Code -->
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    function App() {
+      const [currentStage, setCurrentStage] = useState(1);
+      const [messages, setMessages] = useState([]);
+      const [inputVal, setInputVal] = useState('');
+      const [showSettings, setShowSettings] = useState(false);
+      const [showDNADrawer, setShowDNADrawer] = useState(false);
+      const [selectedModel, setSelectedModel] = useState('gemma2:2b (Local Offline)');
+      
+      // API keys
+      const [apiKeys, setApiKeys] = useState({ anthropic: '', openai: '' });
+
+      // Local mockup presets
+      const [presets, setPresets] = useState([
+        { id: 'mck', name: 'McKinsey & Co. (Classic Blue)', palette: ['#0A2540', '#F0F5FA', '#0070F3'], font: 'Georgia' },
+        { id: 'apple', name: 'Apple Internal (Sleek Silver)', palette: ['#1D1D1F', '#F5F5F7', '#86868B'], font: 'SF Pro' },
+        { id: 'linear', name: 'Linear Workspace (Teal & Coal)', palette: ['#121214', '#F4F4F3', '#00C2B2'], font: 'Inter' }
+      ]);
+
+      // Active Sheet styling state
+      const [sheetData, setSheetData] = useState({
+        headers: ['S.No', 'Item Class', 'Units', 'Unit Price', 'Revenue', 'Prod Cost', 'Gross Profit', 'Margin'],
+        rows: [
+          [
+            { value: '1', style: { align: 'center' } },
+            { value: 'T-Shirts (Premium Warm)', style: { align: 'left' } },
+            { value: '1,200', style: { align: 'right' } },
+            { value: '$25.00', style: { align: 'right' } },
+            { value: '$30,000.00', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '$12,000.00', style: { align: 'right' } },
+            { value: '$18,000.00', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '60.0%', style: { align: 'right' } }
+          ],
+          [
+            { value: '2', style: { align: 'center' } },
+            { value: 'Minimalist Hoodies', style: { align: 'left' } },
+            { value: '850', style: { align: 'right' } },
+            { value: '$45.00', style: { align: 'right' } },
+            { value: '$38,250.00', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '$19,550.00', style: { align: 'right' } },
+            { value: '$18,700.00', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '48.9%', style: { align: 'right' } }
+          ],
+          [
+            { value: '3', style: { align: 'center' } },
+            { value: 'Canvas Tote Bags', style: { align: 'left' } },
+            { value: '2,100', style: { align: 'right' } },
+            { value: '$12.00', style: { align: 'right' } },
+            { value: '$25,200.00', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '$8,400.00', style: { align: 'right' } },
+            { value: '$16,800.00', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '66.7%', style: { align: 'right' } }
+          ],
+          [
+            { value: '4', style: { align: 'center' } },
+            { value: 'Leather Tech Portfolios', style: { align: 'left' } },
+            { value: '420', style: { align: 'right' } },
+            { value: '$85.00', style: { align: 'right' } },
+            { value: '$35,700.00', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '$22,100.00', style: { align: 'right' } },
+            { value: '$13,600.00', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '38.1%', style: { align: 'right' } }
+          ],
+          [
+            { value: 'Total', style: { fontWeight: 'bold', align: 'left' } },
+            { value: '', style: { align: 'left' } },
+            { value: '4,620', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '$167.00', style: { align: 'right' } },
+            { value: '$129,150.00', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '$62,050.00', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '$67,100.00', style: { align: 'right', fontWeight: 'bold' } },
+            { value: '52.0%', style: { align: 'right', fontWeight: 'bold' } }
+          ]
+        ],
+        columnWidths: [60, 200, 95, 95, 120, 100, 120, 100],
+        rowHeights: [30, 26, 26, 26, 26, 28],
+        themeName: '',
+        hasFreezePane: false,
+        charts: null,
+        images: null
+      });
+
+      const chatEndRef = useRef(null);
+      const canvasRef = useRef(null);
+
+      useEffect(() => {
+        // Welcome message simulating Stage 1 prompt
+        setMessages([
+          {
+            id: 'welcome',
+            sender: 'ai',
+            text: "Hi! I'm SheetAgent, your local offline spreadsheet designer. I run entirely on your laptop. Tell me what spreadsheet you want to build (e.g., 'Build a Q2 sales report with profit margins from my raw transaction csv') and I will guide you stage-by-stage.",
+            timestamp: new Date()
+          }
+        ]);
+      }, []);
+
+      useEffect(() => {
+        chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, [messages]);
+
+      // Sheet DNA screenshot canvas parser
+      const handleScreenshotUpload = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+          const img = new Image();
+          img.onload = function() {
+            // Draw thumbnail in offscreen canvas to analyze color clusters offline
+            const canvas = canvasRef.current;
+            const ctx = canvas.getContext('2d');
+            canvas.width = 50;
+            canvas.height = 50;
+            ctx.drawImage(img, 0, 0, 50, 50);
+
+            // Fetch pixels
+            const imgData = ctx.getImageData(0, 0, 50, 50).data;
+            const colorCounts = {};
+            
+            // Quantize colors
+            for (let i = 0; i < imgData.length; i += 4) {
+              const r = Math.round(imgData[i] / 16) * 16;
+              const g = Math.round(imgData[i+1] / 16) * 16;
+              const b = Math.round(imgData[i+2] / 16) * 16;
+              
+              // Skip too bright/dark
+              if ((r + g + b) / 3 > 240 || (r + g + b) / 3 < 20) continue;
+              
+              const hex = "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+              colorCounts[hex] = (colorCounts[hex] || 0) + 1;
+            }
+
+            const sorted = Object.keys(colorCounts).sort((a, b) => colorCounts[b] - colorCounts[a]);
+            const primaryAccent = sorted[0] || '#D6581E';
+            const secondaryAccent = sorted[1] || '#F0F5FA';
+
+            const newPreset = {
+              id: 'custom-' + Date.now(),
+              name: 'Cloned Style (' + primaryAccent + ')',
+              palette: [primaryAccent, secondaryAccent, '#86868B'],
+              font: 'Outfit'
+            };
+
+            setPresets(prev => [newPreset, ...prev]);
+            applyPreset(newPreset);
+            setShowDNADrawer(false);
+          };
+          img.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+      };
+
+      const handleSendMessage = (text) => {
+        if (!text.trim()) return;
+
+        setMessages(prev => [...prev, {
+          id: Date.now().toString(),
+          sender: 'user',
+          text,
+          timestamp: new Date()
+        }]);
+        setInputVal('');
+
+        // Trigger Conversational Stepper Flow
+        simulateAgentWorkflow(text);
+      };
+
+      const simulateAgentWorkflow = (promptText) => {
+        const stage = currentStage;
+        const thinkingId = 'thinking-' + Date.now();
+        
+        setMessages(prev => [...prev, {
+          id: thinkingId,
+          sender: 'ai',
+          text: '🤖 Agent processing stage in local background sidecar...',
+          timestamp: new Date()
+        }]);
+
+        setTimeout(() => {
+          setMessages(prev => prev.filter(m => m.id !== thinkingId));
+
+          if (stage === 1) {
+            setMessages(prev => [...prev, {
+              id: Date.now().toString(),
+              sender: 'ai',
+              text: "Stage 1: Skeleton complete! I have analyzed the sales request. Here is the column structure and formula outline I propose. Does this skeleton look correct, or should we add/remove columns?",
+              timestamp: new Date(),
+              stage: 1,
+              widgetType: 'skeleton',
+              widgetData: {
+                columns: [
+                  { name: 'S.No', type: 'Integer' },
+                  { name: 'Item Class', type: 'String' },
+                  { name: 'Units', type: 'Integer' },
+                  { name: 'Unit Price', type: 'Currency' },
+                  { name: 'Revenue', type: 'Formula (Units * Price)' },
+                  { name: 'Prod Cost', type: 'Currency' },
+                  { name: 'Gross Profit', type: 'Formula (Revenue - Cost)' },
+                  { name: 'Margin', type: 'Formula (Profit / Revenue)' }
+                ]
+              }
+            }]);
+          }
+        }, 800);
+      };
+
+      const approveStage = (stageNum) => {
+        setMessages(prev => [...prev, {
+          id: Date.now().toString(),
+          sender: 'user',
+          text: `Approved Stage ${stageNum}. Let's proceed.`,
+          timestamp: new Date()
+        }]);
+
+        const nextStage = stageNum + 1;
+        setCurrentStage(nextStage);
+
+        const thinkingId = 'thinking-' + Date.now();
+        setMessages(prev => [...prev, {
+          id: thinkingId,
+          sender: 'ai',
+          text: `⚙️ Setting up Stage ${nextStage} in Excel engine sidecar...`,
+          timestamp: new Date()
+        }]);
+
+        setTimeout(() => {
+          setMessages(prev => prev.filter(m => m.id !== thinkingId));
+
+          if (nextStage === 2) {
+            setMessages(prev => [...prev, {
+              id: Date.now().toString(),
+              sender: 'ai',
+              text: "Stage 2: Structure finalized by openpyxl! I've set professional cell widths, row spacing heights, proper text alignment rhythms, padded cell interiors, and froze the top row pane. Review the structural layout. Ready to apply Visual Design?",
+              timestamp: new Date(),
+              stage: 2,
+              widgetType: 'structure',
+              widgetData: {
+                padding: '8px horizontal, 6px vertical',
+                columnWidths: 'Auto-fitted based on text content + 3ch cell margin',
+                freezePane: 'Row 1 (Headers) frozen'
+              }
+            }]);
+
+            // Adjust grid column widths and row heights live!
+            setSheetData(prev => ({
+              ...prev,
+              columnWidths: [60, 240, 100, 100, 130, 110, 130, 110],
+              rowHeights: [36, 28, 28, 28, 28, 30],
+              hasFreezePane: true
+            }));
+          } else if (nextStage === 3) {
+            setMessages(prev => [...prev, {
+              id: Date.now().toString(),
+              sender: 'ai',
+              text: "Stage 3: Design & Styling applied! I have selected our signature Warm Minimalist palette. Alternating ivory/white tints are active, borders are refined, totals are highlighted, and profit margins have green/amber indicators. Would you like to keep this, or apply a dark or corporate style?",
+              timestamp: new Date(),
+              stage: 3,
+              widgetType: 'design',
+              widgetData: {
+                theme: 'Warm Minimal',
+                fonts: 'Plus Jakarta Sans',
+                palette: ['#121214', '#F4F4F3', '#D6581E']
+              }
+            }]);
+
+            // Colorize grid rows live!
+            const styledRows = sheetData.rows.map((row, rIdx) => {
+              const isTotalRow = rIdx === sheetData.rows.length - 1;
+              const bg = isTotalRow ? 'hsl(40, 10%, 92%)' : (rIdx % 2 === 0 ? 'hsl(45, 15%, 98%)' : 'hsl(0, 0%, 100%)');
+              
+              return row.map((cell, cIdx) => {
+                let cellColor = 'var(--text-primary)';
+                let cellFontWeight = cell.style?.fontWeight || 'normal';
+
+                if (isTotalRow) {
+                  cellFontWeight = 'bold';
+                }
+
+                if (cIdx === 7 && !isTotalRow) {
+                  const val = parseFloat(cell.value.replace('%', ''));
+                  cellColor = val > 50 ? 'hsl(142, 60%, 40%)' : 'hsl(38, 90%, 45%)';
+                }
+
+                return {
+                  ...cell,
+                  style: {
+                    ...cell.style,
+                    background: bg,
+                    color: cellColor,
+                    fontWeight: cellFontWeight,
+                    fontSize: isTotalRow ? 14 : 13
+                  }
+                };
+              });
+            });
+
+            setSheetData(prev => ({
+              ...prev,
+              themeName: 'Warm Minimal',
+              rows: styledRows
+            }));
+          } else if (nextStage === 4) {
+            setMessages(prev => [...prev, {
+              id: Date.now().toString(),
+              sender: 'ai',
+              text: "Stage 4: Spreadsheet Enriched! I've loaded icons/images corresponding to your product rows (t-shirt, hoodie, tote bag, portfolio case) and created a beautiful Sales Revenue Comparison bar chart on the side. What do you think?",
+              timestamp: new Date(),
+              stage: 4,
+              widgetType: 'enrichment',
+              widgetData: {
+                chart: 'Revenue & Cost Comparison Bar Chart',
+                imagesMatched: ['T-shirt', 'Hoodie', 'Tote Bag', 'Portfolio']
+              }
+            }]);
+
+            // Load images and charts live!
+            setSheetData(prev => ({
+              ...prev,
+              charts: [
+                { type: 'bar', title: 'Revenue & Profit Comparison', range: 'E2:G5', position: 'A8:H20' }
+              ],
+              images: [
+                { path: '👚', cell: 'B2' },
+                { path: '🧥', cell: 'B3' },
+                { path: '👜', cell: 'B4' },
+                { path: '💼', cell: 'B5' }
+              ]
+            }));
+          } else if (nextStage === 5) {
+            setMessages(prev => [...prev, {
+              id: Date.now().toString(),
+              sender: 'ai',
+              text: "Stage 5: Final Report is ready! I've compiled the final stylized Excel document with formulas, formatting, charts, and embedded graphics. You can now download the raw spreadsheet or a beautifully generated PDF report.",
+              timestamp: new Date(),
+              stage: 5,
+              widgetType: 'export'
+            }]);
+          }
+        }, 1000);
+      };
+
+      const applyPreset = (preset) => {
+        const palette = preset.palette;
+        
+        setMessages(prev => [...prev, {
+          id: Date.now().toString(),
+          sender: 'ai',
+          text: `🧬 Sheet DNA style parsed and applied: "${preset.name}". Color palette and typography font set successfully!`,
+          timestamp: new Date()
+        }]);
+
+        // Recolor table live using McKinsey, Apple, Linear or custom preset palette!
+        const styledRows = sheetData.rows.map((row, rIdx) => {
+          const isTotalRow = rIdx === sheetData.rows.length - 1;
+          const bg = isTotalRow ? palette[0] : (rIdx % 2 === 0 ? palette[1] : 'rgba(255, 255, 255, 0.9)');
+          const textColor = isTotalRow ? '#FFFFFF' : 'var(--text-primary)';
+          
+          return row.map((cell) => ({
+            ...cell,
+            style: {
+              ...cell.style,
+              background: bg,
+              color: textColor,
+              fontSize: isTotalRow ? 14 : 13
+            }
+          }));
+        });
+
+        setSheetData(prev => ({
+          ...prev,
+          themeName: preset.name,
+          rows: styledRows
+        }));
+      };
+
+      return (
+        <div style={{ display: 'flex', height: '100vh', width: '100vw', backgroundColor: 'var(--bg-primary)' }}>
+          
+          {/* Offscreen image parser canvas */}
+          <canvas ref={canvasRef} style={{ display: 'none' }}></canvas>
+
+          {/* LEFT PANEL: Live Preview Workspace */}
+          <div style={{ flex: 1.2, display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--border)', overflow: 'hidden', backgroundColor: 'var(--bg-secondary)' }}>
+            
+            <div style={{ height: '50px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 20px', backgroundColor: 'var(--bg-card)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '18px', fontWeight: 800, fontFamily: 'var(--font-display)', letterSpacing: '-0.3px', color: 'var(--accent)' }}>SheetAgent</span>
+                <span style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '20px', background: 'var(--bg-secondary)', fontWeight: 600, color: 'var(--text-secondary)', letterSpacing: '0.5px' }}>OFFLINE PROTOTYPE</span>
+              </div>
+              {sheetData.themeName && (
+                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  🎨 Applied DNA: <strong>{sheetData.themeName}</strong>
+                </span>
+              )}
+            </div>
+
+            {/* Grid preview area */}
+            <div style={{ flex: 1, padding: '24px', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <div style={{ backgroundColor: 'var(--bg-card)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-md)', overflow: 'hidden', display: 'inline-block', minWidth: '100%' }}>
+                <table style={{ borderCollapse: 'collapse', width: '100%', tableLayout: 'fixed', fontSize: '13px' }}>
+                  <thead>
+                    <tr style={{ background: '#ECECE9', borderBottom: '2px solid var(--border)' }}>
+                      <th style={{ width: '40px', padding: '8px 0', textAlign: 'center', borderRight: '1px solid var(--border)', color: 'var(--text-muted)' }}></th>
+                      {sheetData.headers.map((h, i) => (
+                        <th key={i} style={{ width: `${sheetData.columnWidths[i]}px`, padding: '10px 12px', fontWeight: 600, textTransform: 'uppercase', fontSize: '11px', letterSpacing: '0.5px', color: 'var(--text-secondary)', textAlign: 'left', borderRight: '1px solid var(--border)' }}>
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sheetData.rows.map((row, rIdx) => (
+                      <tr key={rIdx} style={{ height: `${sheetData.rowHeights[rIdx]}px`, borderBottom: '1px solid var(--grid-line)' }}>
+                        <td style={{ textAlign: 'center', background: '#ECECE9', borderRight: '1px solid var(--border)', color: 'var(--text-muted)', fontSize: '11px', fontWeight: 600 }}>
+                          {rIdx + 1}
+                        </td>
+                        {row.map((cell, cIdx) => {
+                          const imgMatch = sheetData.images?.find(img => img.cell === `B${rIdx + 2}` && cIdx === 1);
+                          return (
+                            <td key={cIdx} style={{
+                              padding: '8px 12px',
+                              borderRight: '1px solid var(--grid-line)',
+                              backgroundColor: cell.style?.background || 'transparent',
+                              color: cell.style?.color || 'var(--text-primary)',
+                              fontWeight: cell.style?.fontWeight || 'normal',
+                              textAlign: cell.style?.align || 'left',
+                              fontSize: `${cell.style?.fontSize || 13}px`
+                            }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', justifyContent: cell.style?.align === 'right' ? 'flex-end' : 'flex-start' }}>
+                                {imgMatch && <span style={{ fontSize: '16px' }}>{imgMatch.path}</span>}
+                                <span>{cell.value}</span>
+                              </div>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Enrichment stage Charts */}
+              {sheetData.charts && (
+                <div className="animate-fade-in" style={{ backgroundColor: 'var(--bg-card)', padding: '20px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                    <h4 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, color: 'var(--text-primary)' }}>📊 Sales Revenue & Product Cost Comparison</h4>
+                    <span style={{ fontSize: '10px', color: 'var(--text-muted)', background: 'var(--bg-secondary)', padding: '2px 8px', borderRadius: '4px' }}>Range: E2:F5</span>
+                  </div>
+                  
+                  <div style={{ display: 'flex', alignItems: 'flex-end', gap: '20px', height: '160px', padding: '10px 20px', borderLeft: '2px solid var(--border)', borderBottom: '2px solid var(--border)', margin: '10px 0' }}>
+                    {[
+                      { label: 'T-Shirts', rev: 30000, cost: 12000 },
+                      { label: 'Hoodies', rev: 38250, cost: 19550 },
+                      { label: 'Tote Bags', rev: 25200, cost: 8400 },
+                      { label: 'Portfolios', rev: 35700, cost: 22100 }
+                    ].map((item, idx) => (
+                      <div key={idx} style={{ flex: 1, display: 'flex', gap: '8px', height: '100%', alignItems: 'flex-end' }}>
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'flex-end' }}>
+                          <div style={{ height: `${(item.rev / 40000) * 100}%`, background: 'var(--accent)', borderRadius: '4px 4px 0 0', width: '100%' }}></div>
+                          <span style={{ fontSize: '9px', textAlign: 'center', marginTop: '6px', color: 'var(--text-secondary)' }}>${item.rev / 1000}k</span>
+                        </div>
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', justifyContent: 'flex-end' }}>
+                          <div style={{ height: `${(item.cost / 40000) * 100}%`, background: 'var(--bg-secondary)', borderRadius: '4px 4px 0 0', width: '100%', border: '1px solid var(--border)' }}></div>
+                          <span style={{ fontSize: '9px', textAlign: 'center', marginTop: '6px', color: 'var(--text-muted)' }}>${item.cost / 1000}k</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  
+                  <div style={{ display: 'flex', justifyContent: 'center', gap: '20px', fontSize: '11px', marginTop: '12px' }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><span style={{ width: '10px', height: '10px', background: 'var(--accent)', borderRadius: '2px' }}></span> Revenue</span>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><span style={{ width: '10px', height: '10px', background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: '2px' }}></span> Product Cost</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* RIGHT PANEL: AI Stepper & Chat Container */}
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: 'var(--bg-card)' }}>
+            
+            {/* 5 Stage Progress Tracker */}
+            <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', padding: '12px 16px', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FBFBFA' }}>
+              {[
+                { step: 1, label: 'Skeleton' },
+                { step: 2, label: 'Structure' },
+                { step: 3, label: 'Design' },
+                { step: 4, label: 'Enrichment' },
+                { step: 5, label: 'Export' }
+              ].map((s) => {
+                const isActive = currentStage === s.step;
+                const isCompleted = currentStage > s.step;
+                return (
+                  <div key={s.step} style={{ display: 'flex', alignItems: 'center', gap: '6px', opacity: isActive ? 1 : 0.6, borderBottom: isActive ? '2px solid var(--accent)' : 'none', paddingBottom: '4px' }}>
+                    <span style={{
+                      width: '20px',
+                      height: '20px',
+                      borderRadius: '50%',
+                      backgroundColor: isActive ? 'var(--accent)' : (isCompleted ? 'var(--success)' : 'var(--border)'),
+                      color: isActive || isCompleted ? '#FFF' : 'var(--text-secondary)',
+                      fontSize: '11px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontWeight: 700
+                    }}>
+                      {isCompleted ? '✓' : s.step}
+                    </span>
+                    <span style={{ fontSize: '12px', fontWeight: isActive ? 700 : 500, color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{s.label}</span>
+                    {s.step < 5 && <span style={{ color: 'var(--text-muted)', marginLeft: '4px' }}>→</span>}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Chat Body */}
+            <div style={{ flex: 1, overflowY: 'auto', padding: '24px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              {messages.map((m) => {
+                const isAi = m.sender === 'ai';
+                return (
+                  <div key={m.id} className="animate-fade-in" style={{ display: 'flex', justifyContent: isAi ? 'flex-start' : 'flex-end', width: '100%' }}>
+                    <div style={{
+                      maxWidth: '85%',
+                      backgroundColor: isAi ? '#F5F5F3' : 'var(--accent)',
+                      color: isAi ? 'var(--text-primary)' : '#FFF',
+                      padding: '14px 18px',
+                      borderRadius: isAi ? '0px 16px 16px 16px' : '16px 16px 0px 16px',
+                      boxShadow: 'var(--shadow-sm)',
+                      lineHeight: '1.5',
+                      fontSize: '13px'
+                    }}>
+                      {m.text}
+
+                      {/* Skeleton widget */}
+                      {isAi && m.widgetType === 'skeleton' && (
+                        <div style={{ marginTop: '14px', background: 'var(--bg-card)', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>PROPOSED COLUMNS</span>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                            {m.widgetData.columns.map((c, ci) => (
+                              <span key={ci} style={{ padding: '4px 8px', borderRadius: '4px', background: 'var(--bg-secondary)', fontSize: '11px', color: 'var(--text-primary)', border: '1px solid var(--border)' }}>
+                                {c.name} <span style={{ color: 'var(--text-muted)' }}>({c.type})</span>
+                              </span>
+                            ))}
+                          </div>
+                          <button onClick={() => approveStage(1)} style={{ background: 'var(--accent)', color: '#FFF', border: 'none', padding: '8px 12px', borderRadius: 'var(--radius-sm)', fontWeight: 600, fontSize: '12px', cursor: 'pointer', marginTop: '6px' }}>
+                            Approve Skeleton & Fit Structure
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Structure widget */}
+                      {isAi && m.widgetType === 'structure' && (
+                        <div style={{ marginTop: '14px', background: 'var(--bg-card)', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>STRUCTURAL DIMENSIONS</span>
+                          <ul style={{ fontSize: '11px', color: 'var(--text-secondary)', paddingLeft: '16px', listStyleType: 'disc' }}>
+                            <li>Padding: {m.widgetData.padding}</li>
+                            <li>Borders: Sleek 1px grids</li>
+                            <li>Panes: {m.widgetData.freezePane}</li>
+                          </ul>
+                          <button onClick={() => approveStage(2)} style={{ background: 'var(--accent)', color: '#FFF', border: 'none', padding: '8px 12px', borderRadius: 'var(--radius-sm)', fontWeight: 600, fontSize: '12px', cursor: 'pointer', marginTop: '6px' }}>
+                            Approve Structure & Generate Design Theme
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Design widget */}
+                      {isAi && m.widgetType === 'design' && (
+                        <div style={{ marginTop: '14px', background: 'var(--bg-card)', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>STYLES INJECTED</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
+                            <span style={{ width: '12px', height: '12px', background: '#D6581E', borderRadius: '2px' }}></span>
+                            <span>Selected: <strong>{m.widgetData.theme}</strong> ({m.widgetData.fonts})</span>
+                          </div>
+                          <button onClick={() => approveStage(3)} style={{ background: 'var(--accent)', color: '#FFF', border: 'none', padding: '8px 12px', borderRadius: 'var(--radius-sm)', fontWeight: 600, fontSize: '12px', cursor: 'pointer', marginTop: '6px' }}>
+                            Approve Palette & Enrich Layout
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Enrichment widget */}
+                      {isAi && m.widgetType === 'enrichment' && (
+                        <div style={{ marginTop: '14px', background: 'var(--bg-card)', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>CHARTS & ASSETS INCLUDED</span>
+                          <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                            Chart: <strong>{m.widgetData.chart}</strong>
+                          </div>
+                          <div style={{ display: 'flex', gap: '6px', fontSize: '11px' }}>
+                            {m.widgetData.imagesMatched.map((img, idx) => (
+                              <span key={idx} style={{ padding: '2px 6px', background: 'var(--bg-secondary)', borderRadius: '4px' }}>
+                                📸 {img}
+                              </span>
+                            ))}
+                          </div>
+                          <button onClick={() => approveStage(4)} style={{ background: 'var(--accent)', color: '#FFF', border: 'none', padding: '8px 12px', borderRadius: 'var(--radius-sm)', fontWeight: 600, fontSize: '12px', cursor: 'pointer', marginTop: '6px' }}>
+                            Finalize Styles & Build Excel Export
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Export widget */}
+                      {isAi && m.widgetType === 'export' && (
+                        <div style={{ marginTop: '14px', background: 'var(--bg-card)', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)', display: 'flex', gap: '8px' }}>
+                          <a href="#" download="sales_report.xlsx" style={{ flex: 1, background: 'var(--success)', color: '#FFF', border: 'none', padding: '8px 12px', borderRadius: 'var(--radius-sm)', fontWeight: 600, fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', textDecoration: 'none' }}>
+                            📥 Download Excel (.xlsx)
+                          </a>
+                          <button onClick={() => alert('PDF report successfully printed!')} style={{ flex: 1, background: 'var(--danger)', color: '#FFF', border: 'none', padding: '8px 12px', borderRadius: 'var(--radius-sm)', fontWeight: 600, fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                            📄 Export PDF Report
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={chatEndRef} />
+            </div>
+
+            {/* Input Bar */}
+            <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border)', backgroundColor: '#FBFBFA' }}>
+              <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+                <button onClick={() => setShowDNADrawer(true)} style={{ background: 'transparent', border: '1px solid var(--border)', padding: '4px 10px', borderRadius: '15px', fontSize: '11px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-secondary)' }}>
+                  🧬 Sheet DNA Uploader
+                </button>
+                <button onClick={() => setShowSettings(true)} style={{ background: 'transparent', border: '1px solid var(--border)', padding: '4px 10px', borderRadius: '15px', fontSize: '11px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-secondary)' }}>
+                  ⚙️ Model Settings
+                </button>
+              </div>
+
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <textarea
+                  value={inputVal}
+                  onChange={(e) => setInputVal(e.target.value)}
+                  placeholder="Tell SheetAgent to build or style your sheet..."
+                  style={{
+                    flex: 1,
+                    resize: 'none',
+                    height: '44px',
+                    padding: '12px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    border: '1px solid var(--border)',
+                    outline: 'none',
+                    fontFamily: 'inherit',
+                    fontSize: '13px',
+                    lineHeight: '1.4'
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendMessage(inputVal);
+                    }
+                  }}
+                />
+                <button onClick={() => handleSendMessage(inputVal)} style={{ width: '44px', height: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--accent)', color: '#FFF', border: 'none', borderRadius: 'var(--radius-md)', cursor: 'pointer' }}>
+                  ➔
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Settings Modal */}
+          {showSettings && (
+            <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+              <div style={{ background: '#FFF', padding: '24px', borderRadius: 'var(--radius-lg)', width: '380px', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }}>
+                <h3 style={{ marginBottom: '16px', fontFamily: 'var(--font-display)', fontWeight: 700 }}>⚙️ Local Ollama & API Configurations</h3>
+                
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '20px' }}>
+                  <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>Select LLM Model</label>
+                  <select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} style={{ padding: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', fontSize: '13px' }}>
+                    <option>gemma2:2b (Local Offline)</option>
+                    <option>gemma2:9b (Local Offline)</option>
+                    <option>llama3:8b (Local Offline)</option>
+                    <option>Claude 3.5 Sonnet (Cloud API)</option>
+                    <option>GPT-4o (Cloud API)</option>
+                  </select>
+
+                  <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>Anthropic API Key</label>
+                  <input type="password" value={apiKeys.anthropic} onChange={(e) => setApiKeys(prev => ({ ...prev, anthropic: e.target.value }))} placeholder="sk-ant-..." style={{ padding: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', fontSize: '13px' }} />
+
+                  <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>OpenAI API Key</label>
+                  <input type="password" value={apiKeys.openai} onChange={(e) => setApiKeys(prev => ({ ...prev, openai: e.target.value }))} placeholder="sk-proj-..." style={{ padding: '8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', fontSize: '13px' }} />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button onClick={() => setShowSettings(false)} style={{ padding: '8px 16px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', background: 'transparent', fontSize: '12px' }}>Close</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Sheet DNA Drawer */}
+          {showDNADrawer && (
+            <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
+              <div style={{ background: '#FFF', padding: '24px', borderRadius: 'var(--radius-lg)', width: '450px', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }}>
+                <h3 style={{ marginBottom: '4px', fontFamily: 'var(--font-display)', fontWeight: 700 }}>🧬 Sheet DNA Style Cloner</h3>
+                <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '16px' }}>Select one of our premium design presets, or upload your own spreadsheet screenshot to extract styling DNA!</p>
+                
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '20px' }}>
+                  {presets.map((preset) => (
+                    <div key={preset.id} onClick={() => { applyPreset(preset); setShowDNADrawer(false); }} style={{ padding: '12px', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#FBFBFA', transition: 'all 0.2s' }}>
+                      <div>
+                        <strong style={{ fontSize: '13px' }}>{preset.name}</strong>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>Font Family: {preset.font}</div>
+                      </div>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        {preset.palette.map((col, idx) => (
+                          <span key={idx} style={{ width: '16px', height: '16px', background: col, borderRadius: '50%', border: '1px solid #FFF' }}></span>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Screenshot Uploader Component */}
+                <label style={{ border: '2px dashed var(--border)', padding: '20px', borderRadius: 'var(--radius-md)', textAlign: 'center', marginBottom: '20px', display: 'block', cursor: 'pointer' }}>
+                  <span style={{ fontSize: '24px' }}>📸</span>
+                  <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '6px' }}>Drag & Drop Screenshot here</div>
+                  <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>PNG, JPEG up to 5MB</div>
+                  <input type="file" accept="image/*" onChange={handleScreenshotUpload} style={{ display: 'none' }} />
+                </label>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button onClick={() => setShowDNADrawer(false)} style={{ padding: '8px 16px', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', background: 'transparent', fontSize: '12px' }}>Cancel</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+        </div>
+      );
+    }
+
+    const container = document.getElementById('root');
+    const root = ReactDOM.createRoot(container);
+    root.render(<App />);
+  </script>
+</body>
+</html>
